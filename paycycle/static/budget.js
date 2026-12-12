@@ -1852,7 +1852,7 @@ window.budgetTab = (() => {
         card("bt-imp-hist-card", cardHead("Import into your own budget"),
           h("p", {}, "Start a separate budget with ", h("code", { text: "paycycle serve" }), ", then open Import and choose your Revolut CSV."),
           h("p", {}, "From the terminal, select your budget and run ", h("code", { text: "paycycle import FILE" }), "."),
-          h("p", {}, h("a", { href: "https://github.com/brookewhatnall/paycycle#import-your-statement", text: "Import instructions" }))));
+          h("p", {}, h("a", { href: "https://github.com/JediPieHut/paycycle#import-your-statement", text: "Import instructions" }))));
       return;
     }
     const [s, imps] = await Promise.all([summary(), get("/imports").catch(() => ({ rows: [] }))]);

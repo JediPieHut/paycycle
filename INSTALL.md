@@ -1,6 +1,6 @@
 # Try Paycycle with an agent
 
-The optional Paycycle skill reads cycle summaries, category budgets and savings goals in Hermes Agent or OpenClaw. Start with a fictional budget: the results will appear in the conversation and may reach the configured model provider.
+The optional Paycycle skill gives Hermes Agent or OpenClaw instructions for running a read-only helper for cycle summaries, category budgets and savings goals. Use a source checkout or the source archive for `skills/paycycle/`. The wheel does not include that directory. If used in a conversation, the results may reach the configured model provider. Start with a fictional budget.
 
 ## Make a fictional budget for the helper
 
@@ -16,13 +16,18 @@ Compare the result with `paycycle summary` while `PAYCYCLE_DB` still points to t
 
 ## Add the skill to an agent
 
-On the machine running the agent, set `destination` to the path for the Paycycle skill:
-
-- Hermes Agent: `${HERMES_HOME:-$HOME/.hermes}/skills/paycycle`. If you use a named profile, use that profile's skills directory.
-- OpenClaw: `$HOME/.openclaw/skills/paycycle`, or `skills/paycycle` under the active workspace.
+On the machine running the agent, choose the destination for one agent:
 
 ```sh
+# Hermes Agent: use the active profile's skills directory if it differs.
 destination="${HERMES_HOME:-$HOME/.hermes}/skills/paycycle"
+# OpenClaw instead: use skills/paycycle under the active workspace.
+# destination="$HOME/.openclaw/workspace/skills/paycycle"
+```
+
+From the Paycycle source folder, copy the two skill files:
+
+```sh
 mkdir -p "$(dirname "$destination")" &&
   mkdir "$destination" &&
   cp skills/paycycle/SKILL.md skills/paycycle/read.py "$destination/"
@@ -30,9 +35,11 @@ mkdir -p "$(dirname "$destination")" &&
 
 If the destination exists, the command leaves it alone. Inspect the existing skill before replacing it.
 
+Run `hermes skills list` or `openclaw skills info paycycle --json` to check that your agent can find the skill. This does not test whether a model will select it.
+
 Start a fresh agent session with `PAYCYCLE_DB` pointing to the fictional database and the Paycycle virtual environment first on `PATH`. If the agent service or desktop app does not inherit your shell environment, set `PAYCYCLE_DB` in the agent process and tell the agent the absolute path to the virtual environment's Python interpreter.
 
-Ask in a private conversation: “How much is safe to spend in my fictional Paycycle budget?”
+If you choose to try a model, ask in a private conversation: “What does Paycycle show as budget left before payday in my fictional budget?” The direct helper check above does not need a model or an account.
 
 ## Access to real budgets
 

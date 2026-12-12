@@ -66,7 +66,7 @@ def capture(origin, output):
                 if tab == "Import":
                     expect(panel.locator('input[type="file"]')).to_have_count(0)
                     expect(panel.get_by_role("link", name="Import instructions")).to_have_attribute(
-                        "href", "https://github.com/brookewhatnall/paycycle#import-your-statement")
+                        "href", "https://github.com/JediPieHut/paycycle#import-your-statement")
                     expect(panel.get_by_text("paycycle import FILE", exact=True)).to_be_visible()
                 if tab == "Overview":
                     totals = page.request.get(f"{origin}/api/budget/summary").json()["totals"]

@@ -42,11 +42,16 @@ If Chromium is already installed, set `PAYCYCLE_CHROMIUM` to its absolute execut
 
 ## Build and review the archives
 
+Build from a clean `git archive` export of the approved full Git commit. Before leaving the checkout, get that commit's timestamp with `git show -s --format=%ct` followed by the full commit SHA. Export it as `SOURCE_DATE_EPOCH` in the shell that will run the build.
+
+Run these commands from the export root with Python 3.11 or newer and unused paths for the environment and output:
+
 ```sh
-.venv/bin/python -m pip install build
-.venv/bin/python -m build --outdir .rehearsal/dist
+python3 -m venv .build-venv
+.build-venv/bin/python -m pip install build
+.build-venv/bin/python -m build --outdir .rehearsal/dist
 ```
 
-Before publishing, inspect both archive manifests. Check for the license, app code and assets. The source archive must also have `INSTALL.md`, `scripts/install.sh`, `skills/paycycle/` and `docs/screenshots/`. Exclude database and backup files, exports other than the synthetic test fixture, runtime configuration, and local review files. Run a secret scan and review the screenshots visually. An automated scan alone does not clear a release for publication.
+Record the build-tool versions. Compare both archive inventories and their shipped files against that commit. Check for the license, app code and assets. The source archive must also have `INSTALL.md`, `scripts/install.sh`, `skills/paycycle/` and `docs/screenshots/`. Exclude database and backup files, exports other than the synthetic test fixture, runtime configuration, and local review files. Run a secret scan and review the screenshots visually. An automated scan alone does not clear a release for publication.
 
-Install the wheel in a new virtual environment and repeat the demo check. Extract the source archive to a separate directory and repeat the installer and helper checks there. Confirm the release version, changelog and tag agree before publishing. The commands above do not publish or tag anything.
+Install the wheel in a new virtual environment, run `python -m pip check` there and repeat the demo check outside the source tree. Extract the source archive to a separate directory and repeat the installer and helper checks there. Generate SHA-256 checksums for both archives. Confirm the version, changelog, tag target and asset checksums before publishing. GitHub release assets, Python package indexes and agent directories are separate publication decisions. The commands above do not publish or tag anything.

@@ -6,7 +6,7 @@ A local budgeting app where the month runs from payday to payday.
 
 Import a Revolut CSV to see where your money went and what is left in your budgets before payday. Paycycle remembers how you categorise payments and stores your budget on your computer in a single SQLite file. It never connects to your bank.
 
-[Try the fictional demo](#quick-start) · [Add the optional agent skill](INSTALL.md) · [Release checks](docs/release.md)
+[Try the fictional demo](#quick-start) · [Install a release wheel](#install-a-release-wheel) · [Update an existing install](#update-an-existing-install) · [Add the optional agent skill](INSTALL.md) · [Release checks](docs/release.md)
 
 ## Why
 
@@ -54,10 +54,10 @@ For a short tour, open [docs/presentation.html](docs/presentation.html) in a bro
 
 ## Quick start
 
-Use Python 3.11 or newer. On Linux or macOS:
+Use Python 3.11 or newer with `venv` and `pip` available. On Linux or macOS:
 
 ```sh
-git clone https://github.com/brookewhatnall/paycycle.git
+git clone https://github.com/JediPieHut/paycycle.git
 cd paycycle
 sh scripts/install.sh .venv
 .venv/bin/paycycle serve-demo
@@ -71,7 +71,43 @@ Open <http://127.0.0.1:8781>. In Overview, find **Budget left before payday**, t
 
 The demo blocks statement imports and ignores your normal database settings. Stop it with Ctrl+C to discard the temporary budget. Run `serve-demo` again for a fresh demo.
 
-On Windows, use `py -3 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install .` and `.venv\Scripts\paycycle.exe serve-demo`.
+On Windows, run these commands from the source folder in PowerShell. Use an unused virtual environment path.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\paycycle.exe serve-demo
+```
+
+### Install a release wheel
+
+Download the wheel and `SHA256SUMS` from the same GitHub release. Compare the wheel's SHA-256 hash with the line for that filename before installing. From the download directory on Linux or macOS:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install ./paycycle-0.2.0-py3-none-any.whl
+.venv/bin/paycycle serve-demo
+```
+
+Use an unused virtual environment path. The default install fetches dependencies from your Python package index. The wheel contains the app and CLI. Use the source archive or a checkout for the installer, agent skill, screenshots and tests.
+
+### Update an existing install
+
+Stop the app first. Identify the database file your budget uses, then back it up with your current Paycycle installation. Use the backup command with `PAYCYCLE_DB` set to that file and keep the path it prints. For example, on Linux or macOS, if you used the budget location below and your current virtual environment is `.venv`:
+
+```sh
+export PAYCYCLE_DB="$HOME/my-paycycle-budget/paycycle.db"
+test -f "$PAYCYCLE_DB" && .venv/bin/paycycle backup
+```
+
+Continue only if the backup succeeds. In the directory containing your existing `.venv`, install the verified wheel, replacing the example wheel path with its location on your computer. Reopen the same budget on localhost:
+
+```sh
+.venv/bin/python -m pip install --upgrade /path/to/paycycle-0.2.0-py3-none-any.whl &&
+  .venv/bin/paycycle serve --host 127.0.0.1 --port 8780
+```
+
+If you install from source, give `pip install --upgrade` the path to the new source folder instead of the wheel. The `scripts/install.sh` installer only creates new environments. Keep your database and backup outside the source and virtual environment folders.
 
 ### Start a real budget
 

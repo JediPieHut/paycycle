@@ -4,31 +4,31 @@ Bug reports, parsers for new bank formats and small, focused pull requests are w
 
 ## Set up
 
+To submit a pull request, fork Paycycle on GitHub and clone your fork using the URL under **Code**. For a local checkout only, use the clone command in the [quick start](README.md#quick-start). With Python 3.11 or newer and `venv` available, run these commands from the parent of the checkout on Linux or macOS. Use an unused virtual environment path.
+
 ```sh
-git clone https://github.com/<you>/paycycle.git
 cd paycycle
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -e ".[dev]"
+python -m pip install -e '.[dev]'
 ```
 
-Use the following commands for a fictional development budget. `--force` replaces an existing database at the path shown, so use that path only for demo data:
+Start the fictional demo and open <http://127.0.0.1:8781>:
 
 ```sh
-paycycle --db /tmp/paycycle-dev.db demo --force
-paycycle --db /tmp/paycycle-dev.db serve --port 8781
+paycycle serve-demo
 ```
 
-The server reads `paycycle/static/` from disk, so a browser reload picks up changes to `budget.js` and `budget.css`.
+The demo blocks statement imports and discards its temporary budget on exit. For tests that need a persistent fixture, see the [fictional budget commands](INSTALL.md#make-a-fictional-budget-for-the-helper). The server reads `paycycle/static/` from disk, so reload the page after editing `budget.js` or `budget.css`.
 
 ## Tests
 
 ```sh
 python -m pytest -q            # Python: API, import, rules, cycles, rollover, splits, goals, web guards, CLI
-node --test tests/*.test.js    # JavaScript helpers in budget.js (Node 20 or newer)
+node --test tests/*.test.js    # JavaScript helpers in budget.js (Node 22, as in CI)
 ```
 
-CI runs both on every push, with Python 3.11, 3.12 and 3.13.
+CI runs the suites on pushes and pull requests, with Python 3.11, 3.12 and 3.13 and a separate Node 22 job. Include the failing command and expected result in a bug report. Use a fictional fixture rather than a real statement or budget.
 
 ## Guidelines
 
