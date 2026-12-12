@@ -1850,8 +1850,8 @@ window.budgetTab = (() => {
     if (root().dataset.demo === "true") {
       el.replaceChildren(screenHead("Import a statement", "Statement imports are disabled in the demo.").el,
         card("bt-imp-hist-card", cardHead("Import into your own budget"),
-          h("p", {}, "Start a separate budget with ", h("code", { text: "paycycle serve" }), ", then open Import and choose your Revolut CSV."),
-          h("p", {}, "From the terminal, select your budget and run ", h("code", { text: "paycycle import FILE" }), "."),
+          h("p", {}, "Stop the demo and run ", h("code", { text: "paycycle --db PATH serve" }), ". Replace PATH with your budget file, then open Import and choose your Revolut CSV."),
+          h("p", {}, "To import from the terminal, set ", h("code", { text: "PAYCYCLE_DB" }), " to the same budget file and run ", h("code", { text: "paycycle import FILE" }), "."),
           h("p", {}, h("a", { href: "https://github.com/JediPieHut/paycycle#import-your-statement", text: "Import instructions" }))));
       return;
     }

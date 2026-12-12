@@ -71,7 +71,7 @@ Open <http://127.0.0.1:8781>. In Overview, find **Budget left before payday**, t
 
 The demo blocks statement imports and ignores your normal database settings. Stop it with Ctrl+C to discard the temporary budget. Run `serve-demo` again for a fresh demo.
 
-On Windows, run these commands from the source folder in PowerShell. Use an unused virtual environment path.
+On Windows, run `py -3 --version` in PowerShell. Continue only if it reports Python 3.11 or newer. From the source folder, use an unused virtual environment path:
 
 ```powershell
 py -3 -m venv .venv
@@ -93,32 +93,37 @@ Use an unused virtual environment path. The default install fetches dependencies
 
 ### Update an existing install
 
-Stop the app first. Identify the database file your budget uses, then back it up with your current Paycycle installation. Use the backup command with `PAYCYCLE_DB` set to that file and keep the path it prints. For example, on Linux or macOS, if you used the budget location below and your current virtual environment is `.venv`:
+Stop the app and find the database file it was using. If you did not set `--db` or `PAYCYCLE_DB`, check `$XDG_DATA_HOME/paycycle/paycycle.db` when `XDG_DATA_HOME` is absolute, or `~/.local/share/paycycle/paycycle.db` otherwise.
+
+On Linux or macOS, replace `/path/to/your/paycycle.db` in both examples with that same file. From the folder containing your current `.venv`, make a backup before updating. The `umask` keeps the backup private even with older Paycycle versions.
 
 ```sh
-export PAYCYCLE_DB="$HOME/my-paycycle-budget/paycycle.db"
-test -f "$PAYCYCLE_DB" && .venv/bin/paycycle backup
+test -f "/path/to/your/paycycle.db" &&
+  (umask 077; .venv/bin/paycycle --db "/path/to/your/paycycle.db" backup)
 ```
 
-Continue only if the backup succeeds. In the directory containing your existing `.venv`, install the verified wheel, replacing the example wheel path with its location on your computer. Reopen the same budget on localhost:
+Keep the backup path the command prints. Continue only if it succeeds. Replace the example wheel path with the verified download, then reopen the same database. You do not need to use the same shell:
 
 ```sh
 .venv/bin/python -m pip install --upgrade /path/to/paycycle-0.2.0-py3-none-any.whl &&
-  .venv/bin/paycycle serve --host 127.0.0.1 --port 8780
+  test -f "/path/to/your/paycycle.db" &&
+  .venv/bin/paycycle --db "/path/to/your/paycycle.db" serve --host 127.0.0.1 --port 8780
 ```
 
 If you install from source, give `pip install --upgrade` the path to the new source folder instead of the wheel. The `scripts/install.sh` installer only creates new environments. Keep your database and backup outside the source and virtual environment folders.
 
 ### Start a real budget
 
-Stop the demo and use an explicit database path separate from it. This example creates a new budget folder and stops if the folder already exists:
+Stop the demo. On Linux or macOS, this example creates a private folder for a new budget and stops if the folder already exists:
 
 ```sh
-mkdir "$HOME/my-paycycle-budget" &&
+mkdir -m 700 "$HOME/my-paycycle-budget" &&
   .venv/bin/paycycle --db "$HOME/my-paycycle-budget/paycycle.db" serve --host 127.0.0.1 --port 8780
 ```
 
 Open <http://127.0.0.1:8780>. Paycycle has no login, so keep it on localhost.
+
+Use the same path each time you reopen or import into this budget. Without `--db` or `PAYCYCLE_DB`, `paycycle serve` opens or creates the [default database](#configuration) instead.
 
 For CLI examples below, activate the virtual environment and set `PAYCYCLE_DB` to the same explicit file. `python -m paycycle` works the same as `paycycle`. To make a persistent fictional fixture instead, see [the agent skill guide](INSTALL.md).
 
@@ -154,13 +159,13 @@ You can import statements with overlapping dates. Paycycle matches rows it has a
 | `paycycle digest` | The weekly digest text. |
 | `paycycle backup` | Copy the database to `backups/` next to it and print the path. |
 
-Data commands take `--json` for machine-readable output and `--db PATH` to select a database file. `serve-demo` does not accept a database path. Exit codes: 0 ok, 1 file or format problem, 2 bad input.
+Data commands take `--json` for machine-readable output. Use `paycycle --db PATH COMMAND` to select a database for one command, including `serve`. `--db` overrides `PAYCYCLE_DB`. `serve-demo` does not accept a database path. Exit codes: 0 ok, 1 file or format problem, 2 bad input.
 
 ## Configuration
 
 | Setting | Default | Where |
 |---|---|---|
-| Database file | `$XDG_DATA_HOME/paycycle/paycycle.db` (usually `~/.local/share/paycycle/paycycle.db`) | `PAYCYCLE_DB` or `--db` |
+| Database file | `$XDG_DATA_HOME/paycycle/paycycle.db` if `XDG_DATA_HOME` is absolute, otherwise `~/.local/share/paycycle/paycycle.db` | `--db` first, then `PAYCYCLE_DB` |
 | Listen address | `127.0.0.1` | `paycycle serve --host`, or `PAYCYCLE_HOST` |
 | Port | `8780` | `paycycle serve --port`, or `PAYCYCLE_PORT` |
 | Extra host names | none (only `localhost`, `127.0.0.1`, `[::1]`) | `PAYCYCLE_ALLOWED_HOSTS=budget.example.lan,192.168.1.20` |
@@ -227,7 +232,7 @@ Money is always an integer number of cents. More in [docs/architecture.md](docs/
 - Paycycle has **no login**. Anyone who can reach the port can read and change your budget. Run it on `localhost` (the default), or put it behind your own authentication or VPN if you want to reach it from another device.
 - The standalone server refuses requests for unknown host names (421) and write requests whose `Origin` or `Referer` is another site (403). This stops other web pages from using your browser to reach it. It does not replace a login.
 - Pages are served with a strict Content Security Policy, `X-Frame-Options: DENY`, `nosniff` and `no-referrer`. The page loads nothing from other servers.
-- The database file and its folder are created readable by your user only.
+- On POSIX systems, new backups are private from creation (`0600`), as is a newly created `backups/` folder (`0700`). Paycycle does not tighten permissions on old backups or existing folders. Check those permissions yourself if the budget was previously backed up in a shared location.
 - The standalone app does not send data to other services. If you use the optional agent skill, its output enters the conversation and may reach the model provider. See [the agent skill guide](INSTALL.md).
 
 See [SECURITY.md](SECURITY.md) to report a problem.

@@ -1,5 +1,7 @@
 import os
+import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -156,11 +158,20 @@ def backup(c, path: Path | str | None = None, keep: int = 20) -> Path:
             raise ValueError("An explicit backup path is required for a database without a file")
     p = Path(path)
     d = p.parent / "backups"
-    d.mkdir(exist_ok=True)
+    d.mkdir(mode=0o700, exist_ok=True)
     out = d / f"budget-{datetime.now():%Y%m%d-%H%M%S-%f}.db"
-    dst = sqlite3.connect(out)
-    c.backup(dst)
-    dst.close()
-    for old in sorted(d.glob("budget-*.db"))[:-keep]:
-        old.unlink()
+    # Reserve the name with private permissions before SQLite writes anything.
+    fd = os.open(out, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        os.close(fd)
+        with closing(sqlite3.connect(out)) as dst:
+            c.backup(dst)
+    except BaseException:
+        out.unlink(missing_ok=True)
+        raise
+    snapshots = sorted(old for old in d.glob("budget-*.db")
+                       if re.fullmatch(r"budget-[0-9]{8}-[0-9]{6}-[0-9]{6}\.db", old.name)
+                       and not old.is_symlink() and old.is_file())
+    for old in snapshots[:-keep]:
+        old.unlink(missing_ok=True)
     return out

@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from paycycle import cli, db
 
 
@@ -46,6 +48,16 @@ def test_cli_db_flag(monkeypatch, tmp_path, capsys):
     assert cli.main(["--db", str(target), "goals"]) == 0
     assert target.exists() and not (tmp_path / "unused.db").exists()
     assert capsys.readouterr().out.strip() == "No goals yet."
+
+
+def test_serve_help_explains_database_selection(capsys):
+    with pytest.raises(SystemExit) as result:
+        cli.main(["serve", "--help"])
+    assert result.value.code == 0
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "overrides $PAYCYCLE_DB" in help_text
+    assert "$XDG_DATA_HOME/paycycle/paycycle.db" in help_text
+    assert "~/.local/share/paycycle/paycycle.db" in help_text
 
 
 def test_serve_passes_host_and_port_to_uvicorn(monkeypatch, tmp_path, capsys):

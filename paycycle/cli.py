@@ -242,7 +242,8 @@ def cmd_demo(args) -> int:
         return 2
     _out(args, {**out, "path": str(path)},
          f"Demo budget written to {path}\n{out['transactions']} transactions over {out['cycles']} pay cycles "
-         f"(payday on day {out['payday']}), {out['to_review']} merchants left to review.\nNext: paycycle serve")
+         f"(payday on day {out['payday']}), {out['to_review']} merchants left to review.\n"
+         "To open it, run paycycle --db PATH serve with the file shown above in place of PATH.")
     return 0
 
 
@@ -257,7 +258,9 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print JSON")
     common.add_argument("--db", default=argparse.SUPPRESS, metavar="PATH",
-                        help="database file (default: $PAYCYCLE_DB or ~/.local/share/paycycle/paycycle.db)")
+                        help="database file (overrides $PAYCYCLE_DB). If neither is set, uses "
+                             "$XDG_DATA_HOME/paycycle/paycycle.db if XDG_DATA_HOME is absolute, "
+                             "otherwise ~/.local/share/paycycle/paycycle.db")
     ap = argparse.ArgumentParser(prog="paycycle", description="Paycycle: a budget that runs from payday to payday.",
                                  parents=[common])
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")

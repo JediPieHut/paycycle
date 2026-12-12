@@ -15,6 +15,7 @@ Paycycle follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and us
 
 ### Fixed
 - Automatic backups go next to the database the connection has open, even when `PAYCYCLE_DB` points elsewhere.
+- On POSIX systems, new backup files and new backup folders are private from creation. Existing permissions are left alone.
 
 ## [0.1.0] - 2026-12-10
 

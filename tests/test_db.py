@@ -1,5 +1,9 @@
+import os
 import sqlite3
+import stat
 from contextlib import closing
+from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +26,95 @@ def test_backup_keeps_last_20(tmp_path):
     for _ in range(23):
         db.backup(c, p)
     assert len(list((tmp_path / "backups").glob("budget-*.db"))) == 20
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+@pytest.mark.parametrize("mask", [0o022, 0o000])
+def test_backup_starts_private(tmp_path, monkeypatch, mask):
+    connect = sqlite3.connect
+    observed = []
+
+    def observe_destination(path):
+        out = Path(path)
+        observed.append(out)
+        assert stat.S_IMODE(out.parent.stat().st_mode) == 0o700
+        assert stat.S_IMODE(out.stat().st_mode) == 0o600
+        return connect(path)
+
+    with closing(db.connect(tmp_path / "fixture.db")) as conn:
+        db.set_meta(conn, "marker", "fictional")
+        monkeypatch.setattr(sqlite3, "connect", observe_destination)
+        previous = os.umask(mask)
+        try:
+            out = db.backup(conn)
+        finally:
+            os.umask(previous)
+    assert observed == [out]
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    with closing(connect(out)) as snapshot:
+        assert db.get_meta(snapshot, "marker") == "fictional"
+
+
+def test_backup_does_not_replace_a_name_collision(tmp_path, monkeypatch):
+    class FrozenClock:
+        @staticmethod
+        def now():
+            return datetime(2030, 1, 2, 3, 4, 5, 6)
+
+    monkeypatch.setattr(db, "datetime", FrozenClock)
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.execute("CREATE TABLE fixture (value TEXT)")
+        conn.execute("INSERT INTO fixture VALUES ('first')")
+        conn.commit()
+        out = db.backup(conn, tmp_path / "fixture.db")
+        before = out.read_bytes()
+        conn.execute("UPDATE fixture SET value = 'second'")
+        conn.commit()
+        with pytest.raises(FileExistsError):
+            db.backup(conn, tmp_path / "fixture.db")
+    assert out.read_bytes() == before
+    assert list(out.parent.iterdir()) == [out]
+
+
+@pytest.mark.parametrize("stage", ["open", "copy"])
+def test_failed_backup_removes_partial_output(tmp_path, monkeypatch, stage):
+    class InterruptedCopy(sqlite3.Connection):
+        destination = None
+
+        def backup(self, target, *, pages=-1, progress=None, name="main", sleep=0.250):
+            self.destination = target
+            target.execute("BEGIN")
+            target.execute("CREATE TABLE incomplete (value TEXT)")
+            raise sqlite3.OperationalError("simulated backup error")
+
+    def fail_open(path):
+        raise sqlite3.OperationalError("simulated backup error")
+
+    with closing(sqlite3.connect(":memory:", factory=InterruptedCopy)) as conn:
+        if stage == "open":
+            monkeypatch.setattr(sqlite3, "connect", fail_open)
+        with pytest.raises(sqlite3.OperationalError, match="simulated backup error"):
+            db.backup(conn, tmp_path / "fixture.db")
+        if conn.destination is not None:
+            with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+                conn.destination.execute("SELECT 1")
+    assert not list((tmp_path / "backups").iterdir())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+def test_backup_leaves_existing_directory_and_unmanaged_archive_alone(tmp_path):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    backups.chmod(0o755)
+    manual = backups / "budget-manual.db"
+    manual.write_bytes(b"manual archive")
+    manual.chmod(0o640)
+    with closing(db.connect(tmp_path / "fixture.db")) as conn:
+        out = db.backup(conn, keep=1)
+    assert stat.S_IMODE(backups.stat().st_mode) == 0o755
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert manual.read_bytes() == b"manual archive"
+    assert stat.S_IMODE(manual.stat().st_mode) == 0o640
 
 
 def test_backup_uses_connected_database_not_environment(tmp_path, monkeypatch):
