@@ -15,7 +15,7 @@ The standalone server does defend against attacks that come through your own bro
 - every response carries a strict Content Security Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`,
 - category logos are checked by content and only PNG, JPEG and WebP are accepted.
 
-The database and its folder are created readable by your user only. Backups are written next to the database in `backups/`.
+On POSIX systems, Paycycle creates database and backup files with `0600` permissions and requests `0700` for a new database's containing folder and a new `backups/` folder. A new database is private before SQLite creates its journal files. Paycycle sets the main database to `0600` after a successful open. It does not repair permissions on existing `-wal` or `-shm` files, old backups or existing folders. On Windows, control access with folder permissions.
 
 If you embed the API router (`paycycle.api.router`) in another app, that app must provide authentication and the cross-origin check. The router has neither.
 

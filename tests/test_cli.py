@@ -1,7 +1,11 @@
 import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
 
 import pytest
-from paycycle import catalog, cli
+from paycycle import catalog, cli, db
 from conftest import FIXTURES
 
 SAMPLE = str(FIXTURES / "revolut_sample.csv")
@@ -63,6 +67,33 @@ def test_categories_recurring_goals_digest_backup(conn, capsys, tmp_path):
     assert json.loads(capsys.readouterr().out)["text"].startswith("Budget week")
     assert cli.main(["backup"]) == 0
     assert "backups/budget-" in capsys.readouterr().out
+
+
+def test_backup_cli_keeps_the_snapshot_it_prints_after_clock_rollback(conn, capsys, tmp_path, monkeypatch):
+    class RolledBackClock:
+        @staticmethod
+        def now(tz=None):
+            return datetime(2030, 1, 1, tzinfo=tz)
+
+    monkeypatch.setattr(db, "datetime", RolledBackClock)
+    db.set_meta(conn, "marker", "fictional")
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    future = [backups / f"budget-20300102-000000-{i:06}.db" for i in range(20)]
+    for path in future:
+        path.touch()
+    manual = backups / "budget-manual.db"
+    manual.write_bytes(b"manual archive")
+    folder = backups / "budget-20300101-000000-000001.db"
+    folder.mkdir()
+
+    assert cli.main(["backup"]) == 0
+    out = Path(capsys.readouterr().out.strip())
+    assert out.is_file()
+    with closing(sqlite3.connect(out)) as snapshot:
+        assert db.get_meta(snapshot, "marker") == "fictional"
+    assert set(backups.iterdir()) == {out, *future[1:], manual, folder}
+    assert manual.read_bytes() == b"manual archive"
 
 
 def test_summary_labels_total_spending_and_budget_spending_separately(conn, capsys):

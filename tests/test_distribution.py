@@ -19,7 +19,7 @@ HELPER = ROOT / "skills" / "paycycle" / "read.py"
 def test_release_version_matches_metadata_and_changelog():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert project["version"] == __version__ == "0.2.0"
-    assert "## [0.2.0] - 2026-12-12" in (ROOT / "CHANGELOG.md").read_text()
+    assert "## [0.2.0] - 2026-12-13" in (ROOT / "CHANGELOG.md").read_text()
 
 
 def test_skill_description_fits_hermes_index():

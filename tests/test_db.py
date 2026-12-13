@@ -28,6 +28,13 @@ def test_backup_keeps_last_20(tmp_path):
     assert len(list((tmp_path / "backups").glob("budget-*.db"))) == 20
 
 
+@pytest.mark.parametrize("keep", [0, -1])
+def test_backup_rejects_nonpositive_retention_without_creating_a_snapshot(conn, tmp_path, keep):
+    with pytest.raises(ValueError, match="positive"):
+        db.backup(conn, keep=keep)
+    assert not (tmp_path / "backups").exists()
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
 @pytest.mark.parametrize("mask", [0o022, 0o000])
 def test_backup_starts_private(tmp_path, monkeypatch, mask):
@@ -109,12 +116,18 @@ def test_backup_leaves_existing_directory_and_unmanaged_archive_alone(tmp_path):
     manual = backups / "budget-manual.db"
     manual.write_bytes(b"manual archive")
     manual.chmod(0o640)
+    link = backups / "budget-20000101-000000-000000.db"
+    link.symlink_to(manual)
+    old = backups / "budget-20000101-000000-000001.db"
+    old.touch()
     with closing(db.connect(tmp_path / "fixture.db")) as conn:
         out = db.backup(conn, keep=1)
     assert stat.S_IMODE(backups.stat().st_mode) == 0o755
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
     assert manual.read_bytes() == b"manual archive"
     assert stat.S_IMODE(manual.stat().st_mode) == 0o640
+    assert link.is_symlink() and link.readlink() == manual
+    assert set(backups.iterdir()) == {out, manual, link}
 
 
 def test_backup_uses_connected_database_not_environment(tmp_path, monkeypatch):

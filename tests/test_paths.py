@@ -1,8 +1,12 @@
 """Where the database lives, and the CLI entry points that pick it."""
 import os
+import sqlite3
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -39,6 +43,99 @@ def test_connect_creates_a_private_folder_but_leaves_existing_ones_alone(tmp_pat
     shared.mkdir(mode=0o755)
     db.connect(shared / "b.db").close()
     assert (shared.stat().st_mode & 0o777) == 0o755
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+def test_new_database_and_sidecars_are_private_during_first_connection(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o755)
+    script = """
+import stat
+import sys
+from contextlib import closing
+from pathlib import Path
+from paycycle import db
+
+p = Path(sys.argv[1])
+with closing(db.connect(p)) as conn:
+    assert conn.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+    modes = {f.name: oct(stat.S_IMODE(f.stat().st_mode)) for f in p.parent.iterdir()}
+    assert modes == {p.name + suffix: '0o600' for suffix in ('', '-wal', '-shm')}, modes
+    assert stat.S_IMODE(p.parent.stat().st_mode) == 0o755
+    probe = p.with_name('umask-probe')
+    probe.touch()
+    assert stat.S_IMODE(probe.stat().st_mode) == 0o644
+"""
+    result = subprocess.run([sys.executable, "-c", script, str(shared / "fresh.db")],
+                            capture_output=True, text=True, umask=0o022, timeout=15)
+    assert result.returncode == 0, result.stderr
+
+
+def test_connect_memory_does_not_create_a_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with closing(db.connect(":memory:")) as conn:
+        assert db.get_meta(conn, "cycle_start_day") == "10"
+    assert not list(tmp_path.iterdir())
+
+
+def test_concurrent_first_connections_share_one_database(tmp_path):
+    p = tmp_path / "new-parent" / "fresh.db"
+    start = Barrier(8, timeout=10)
+
+    def connect_and_write(i):
+        start.wait()
+        with closing(db.connect(p)) as conn:
+            db.set_meta(conn, f"worker_{i}", str(i))
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(connect_and_write, range(8)))
+    with closing(db.connect(p)) as conn:
+        assert [db.get_meta(conn, f"worker_{i}") for i in range(8)] == list(map(str, range(8)))
+
+
+def test_connect_leaves_invalid_existing_file_intact(tmp_path):
+    p = tmp_path / "invalid.db"
+    original = b"not a SQLite database"
+    p.write_bytes(original)
+    with pytest.raises(sqlite3.DatabaseError, match="not a database"):
+        db.connect(p)
+    assert p.read_bytes() == original
+
+
+def test_failed_initialization_closes_connection_and_allows_retry(tmp_path, monkeypatch):
+    p = tmp_path / "fixture.db"
+    real_connect = sqlite3.connect
+    opened = []
+
+    class InterruptedInit(sqlite3.Connection):
+        def executescript(self, sql):
+            raise sqlite3.OperationalError("simulated initialization error")
+
+    def open_fixture(path, **kwargs):
+        c = real_connect(path, factory=InterruptedInit, **kwargs)
+        opened.append(c)
+        return c
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", open_fixture)
+        with pytest.raises(sqlite3.OperationalError, match="simulated initialization error"):
+            db.connect(p)
+    assert len(opened) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[0].execute("SELECT 1")
+    with closing(db.connect(p)) as conn:
+        assert db.get_meta(conn, "cycle_start_day") == "10"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlinks")
+def test_connect_does_not_create_a_database_through_a_dangling_symlink(tmp_path):
+    p = tmp_path / "link.db"
+    target = tmp_path / "missing.db"
+    p.symlink_to(target)
+    with pytest.raises(OSError):
+        db.connect(p)
+    assert p.is_symlink() and not target.exists()
 
 
 def test_cli_db_flag(monkeypatch, tmp_path, capsys):

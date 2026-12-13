@@ -81,7 +81,13 @@ py -3 -m venv .venv
 
 ### Install a release wheel
 
-Download the wheel and `SHA256SUMS` from the same GitHub release. Compare the wheel's SHA-256 hash with the line for that filename before installing. From the download directory on Linux or macOS:
+Download the wheel and `SHA256SUMS` from the same [GitHub release](https://github.com/JediPieHut/paycycle/releases). From the download directory on Linux or macOS, check the download:
+
+```sh
+shasum -a 256 -c --ignore-missing SHA256SUMS
+```
+
+Continue only if the check succeeds and reports `paycycle-0.2.0-py3-none-any.whl: OK`.
 
 ```sh
 python3 -m venv .venv
@@ -90,6 +96,8 @@ python3 -m venv .venv
 ```
 
 Use an unused virtual environment path. The default install fetches dependencies from your Python package index. The wheel contains the app and CLI. Use the source archive or a checkout for the installer, agent skill, screenshots and tests.
+
+On Windows, run `Get-FileHash -Algorithm SHA256 .\paycycle-0.2.0-py3-none-any.whl` in PowerShell. Install only if the hash matches the line for that wheel in `SHA256SUMS` (letter case does not matter). Use the Windows Quick start commands above with the wheel path in place of `.` after `pip install`.
 
 ### Update an existing install
 
@@ -102,12 +110,32 @@ test -f "/path/to/your/paycycle.db" &&
   (umask 077; .venv/bin/paycycle --db "/path/to/your/paycycle.db" backup)
 ```
 
-Keep the backup path the command prints. Continue only if it succeeds. Replace the example wheel path with the verified download, then reopen the same database. You do not need to use the same shell:
+Continue only if the backup command succeeds. Copy the file it prints to a private folder **outside** `backups/` and check that the copy is there. Paycycle prunes the rotating `backups/` folder, so leaving the only copy there can lose your pre-upgrade snapshot.
+
+Replace the example wheel path with the [verified download](#install-a-release-wheel), then reopen the same database. You do not need to use the same shell:
 
 ```sh
 .venv/bin/python -m pip install --upgrade /path/to/paycycle-0.2.0-py3-none-any.whl &&
   test -f "/path/to/your/paycycle.db" &&
   .venv/bin/paycycle --db "/path/to/your/paycycle.db" serve --host 127.0.0.1 --port 8780
+```
+
+On Windows, use PowerShell in the folder containing your current `.venv`. Replace the two example paths with your existing database and verified wheel. Use a private folder that only your Windows account can access for the backup copy.
+
+```powershell
+$db = 'C:\path\to\paycycle.db'
+if (-not (Test-Path -LiteralPath $db -PathType Leaf)) { throw 'Database not found' }
+.\.venv\Scripts\paycycle.exe --db $db backup
+if ($LASTEXITCODE -ne 0) { throw 'Backup failed' }
+```
+
+Copy the printed file outside `backups/` and check the copy before running:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --upgrade 'C:\path\to\paycycle-0.2.0-py3-none-any.whl'
+if ($LASTEXITCODE -ne 0) { throw 'Update failed' }
+if (-not (Test-Path -LiteralPath $db -PathType Leaf)) { throw 'Database not found' }
+.\.venv\Scripts\paycycle.exe --db $db serve --host 127.0.0.1 --port 8780
 ```
 
 If you install from source, give `pip install --upgrade` the path to the new source folder instead of the wheel. The `scripts/install.sh` installer only creates new environments. Keep your database and backup outside the source and virtual environment folders.
@@ -232,7 +260,7 @@ Money is always an integer number of cents. More in [docs/architecture.md](docs/
 - Paycycle has **no login**. Anyone who can reach the port can read and change your budget. Run it on `localhost` (the default), or put it behind your own authentication or VPN if you want to reach it from another device.
 - The standalone server refuses requests for unknown host names (421) and write requests whose `Origin` or `Referer` is another site (403). This stops other web pages from using your browser to reach it. It does not replace a login.
 - Pages are served with a strict Content Security Policy, `X-Frame-Options: DENY`, `nosniff` and `no-referrer`. The page loads nothing from other servers.
-- On POSIX systems, new backups are private from creation (`0600`), as is a newly created `backups/` folder (`0700`). Paycycle does not tighten permissions on old backups or existing folders. Check those permissions yourself if the budget was previously backed up in a shared location.
+- On POSIX systems, Paycycle creates new databases and backups with `0600` permissions. SQLite uses the new database's permissions for its journal files. Paycycle sets the main database to `0600` after a successful open, but does not fix permissions on existing `-wal` or `-shm` files, old backups or existing folders. Keep budgets and backups in a private folder. On Windows, use folder access permissions to restrict access.
 - The standalone app does not send data to other services. If you use the optional agent skill, its output enters the conversation and may reach the model provider. See [the agent skill guide](INSTALL.md).
 
 See [SECURITY.md](SECURITY.md) to report a problem.

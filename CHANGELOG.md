@@ -2,7 +2,7 @@
 
 Paycycle follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [semantic versioning](https://semver.org/).
 
-## [0.2.0] - 2026-12-12
+## [0.2.0] - 2026-12-13
 
 ### Added
 - Start a temporary fictional budget with `paycycle serve-demo`. It listens on loopback and blocks CSV imports.
@@ -15,7 +15,9 @@ Paycycle follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and us
 
 ### Fixed
 - Automatic backups go next to the database the connection has open, even when `PAYCYCLE_DB` points elsewhere.
-- On POSIX systems, new backup files and new backup folders are private from creation. Existing permissions are left alone.
+- On POSIX systems, new backup files and new backup folders are private from creation. Existing backup and folder permissions are left alone.
+- Backup rotation keeps the snapshot just written, even if the system clock moved backwards.
+- On POSIX systems, a new database is private before SQLite creates its journal files.
 
 ## [0.1.0] - 2026-12-10
 

@@ -4,6 +4,8 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
+from time import monotonic, sleep
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -100,17 +102,39 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def connect(path: Path | str | None = None) -> sqlite3.Connection:
-    p = Path(path) if path else default_path()
-    if not p.parent.exists():
-        p.parent.mkdir(parents=True)
-        os.chmod(p.parent, 0o700)                            # only a folder we created; never chmod e.g. /tmp
-    c = sqlite3.connect(p, timeout=5, isolation_level=None)   # autocommit; use `with tx(c):` for multi-statement writes
-    c.row_factory = sqlite3.Row
-    c.execute("PRAGMA journal_mode=WAL")
+_creation_lock = Lock()
+
+
+def _reserve_database(p: Path) -> None:
+    p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # On POSIX, closing a descriptor can drop this process's SQLite locks on
+    # the inode. Finish the reservation before another thread opens it.
+    with _creation_lock:
+        try:
+            fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            if p.is_symlink() and not p.exists():
+                raise  # SQLite would create the missing target itself.
+        else:
+            os.close(fd)
+
+
+def _initialize(c: sqlite3.Connection) -> None:
+    # SQLite can return BUSY immediately when concurrent connections switch
+    # journal modes, without invoking the busy handler.
+    deadline = monotonic() + 5
+    while True:
+        try:
+            c.execute("PRAGMA journal_mode=WAL").fetchone()
+            break
+        except sqlite3.OperationalError as exc:
+            if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY or monotonic() >= deadline:
+                raise
+            sleep(0.01)
     c.execute("PRAGMA foreign_keys=ON")
     c.execute("PRAGMA busy_timeout=5000")
-    c.executescript(SCHEMA)
+    # Serialize the existing check-then-write setup with other connections.
+    c.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
     for table, col, ddl in MIGRATIONS:
         if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(ddl)
@@ -121,7 +145,24 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
         c.execute("DROP VIEW IF EXISTS ledger")
         c.execute(LEDGER_VIEW)
         set_meta(c, "ledger_version", LEDGER_VERSION)
-    os.chmod(p, 0o600)
+    c.commit()
+
+
+def connect(path: Path | str | None = None) -> sqlite3.Connection:
+    p = Path(path) if path else default_path()
+    in_memory = str(p) == ":memory:"
+    if not in_memory:
+        _reserve_database(p)  # SQLite takes sidecar permissions from the database file.
+    c = sqlite3.connect(p, timeout=5, isolation_level=None)   # autocommit; use `with tx(c):` for multi-statement writes
+    try:
+        c.row_factory = sqlite3.Row
+        _initialize(c)
+        if not in_memory:
+            os.chmod(p, 0o600)
+    except BaseException:
+        c.close()
+        # Do not unlink the database: another connection may already be using it.
+        raise
     return c
 
 
@@ -152,6 +193,8 @@ def backup(c, path: Path | str | None = None, keep: int = 20) -> Path:
 
     An explicit path chooses the base directory, not the database to copy.
     """
+    if keep < 1:
+        raise ValueError("Backup retention must be positive")
     if path is None:
         path = next((filename for _, name, filename in c.execute("PRAGMA database_list") if name == "main"), "")
         if not path:
@@ -170,8 +213,10 @@ def backup(c, path: Path | str | None = None, keep: int = 20) -> Path:
         out.unlink(missing_ok=True)
         raise
     snapshots = sorted(old for old in d.glob("budget-*.db")
-                       if re.fullmatch(r"budget-[0-9]{8}-[0-9]{6}-[0-9]{6}\.db", old.name)
+                       if old != out
+                       and re.fullmatch(r"budget-[0-9]{8}-[0-9]{6}-[0-9]{6}\.db", old.name)
                        and not old.is_symlink() and old.is_file())
-    for old in snapshots[:-keep]:
+    # Reserve one slot for this snapshot even if the clock moved backwards.
+    for old in snapshots[:max(0, len(snapshots) - (keep - 1))]:
         old.unlink(missing_ok=True)
     return out
