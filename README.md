@@ -2,26 +2,29 @@
 
 A local budgeting app where the month runs from payday to payday.
 
+[Try the fictional budget in your browser](https://jedipiehut.com/#paycycle) · [Install and run the demo](#quick-start) · [Ask your agent](#ask-your-agent) · [Release checks](docs/release.md)
+
 ![Paycycle overview: budget left before payday, spending against last cycle, and where the money went](docs/screenshots/overview-desktop.png)
 
-Import a Revolut CSV to see where your money went and what is left in your budgets before payday. Paycycle remembers how you categorise payments and stores your budget on your computer in a single SQLite file. It never connects to your bank.
+Finance apps are busy and bloated, and the ready-made Hermes finance dashboard I installed was not built around Revolut and German banks. My month starts on payday, because I am paid on the 10th. I built my own with Fable and Opus in Hermes, and it is quite a simple maths problem, basically. It lives as a tab in my own dashboard.
 
-[Try the fictional demo](#quick-start) · [Install a release wheel](#install-a-release-wheel) · [Update an existing install](#update-an-existing-install) · [Add the optional agent skill](INSTALL.md) · [Release checks](docs/release.md)
+## What it does
 
-## Why
+- **Payday to payday.** Every total, chart and budget runs from your payday to the day before the next one. The start day is a setting from 1 to 28.
+- **Budget left before payday.** What is left in your budgets this cycle, minus bills still due that no budget covers, with an amount per day until payday.
+- **Learning categories.** File a payment once and Paycycle remembers the merchant. Later imports file it for you.
+- **Cycle comparison.** Spending so far against the same day of the last cycle, as a running total and day by day.
+- **Revolut CSV import, kept on your computer.** Your budget sits in one SQLite file. Paycycle never asks for your bank login and the page loads nothing from other servers.
 
-- **Budgets follow payday, not the calendar.** If you are paid on the 10th, your budget month is the 10th to the 9th. Every total, chart and budget uses that cycle. The start day is a setting (1 to 28).
-- **Runs on your computer.** You do not need a Paycycle account, and the web page loads nothing from other servers.
-- **No bank login.** Export a CSV from Revolut and import it into Paycycle. Paycycle never asks for your bank credentials.
+**What I would change:** it only reads Revolut CSV statements for now. Any other bank needs its own parser first ([how to add one](docs/importing.md)).
 
-## Features
+<details>
+<summary>More features, and how the Overview totals fit together</summary>
 
 | | |
 |---|---|
-| **Budget left before payday** | What is left in your budgets this cycle, minus bills still due that no budget covers, with an amount per day until payday. |
-| **Cycle comparison** | Spending so far against the same day of the last cycle, as a running total and day by day. |
-| **Learning categories** | File a payment once and Paycycle remembers the merchant. Later imports file it for you. You can add your own rules (exact merchant, starts with, contains). |
 | **Review queue** | Paycycle groups uncategorised payments by merchant so you can file them together. |
+| **Your own rules** | Add rules for exact merchant, starts with, or contains. |
 | **Budget builder** | Groups, categories with colours, emoji or a logo, and a budget per category. A budget carries forward to later cycles until you change it. |
 | **Rollover** | Turn it on for a category and what you did not spend carries into the next cycle. Overspending carries too, as a negative amount. |
 | **Splits** | Spread one payment across several categories, such as a housemate paying back rent and shopping. The next payment from the same merchant with the same amount is split the same way. |
@@ -36,6 +39,42 @@ Import a Revolut CSV to see where your money went and what is left in your budge
 **Total spent** includes spending both in and outside budgets. Spending outside budgets includes uncategorised outflows and spending in expense categories without a budget or rollover. It appears in the spending charts but does not reduce what is left in your budgets.
 
 **Budget left before payday** starts with the planned amounts plus any positive or negative rollover, then subtracts spending in those budgeted categories and confirmed bills still due outside budgets. Bills filed in a budgeted category are not subtracted again. This is a budget figure, not your bank balance.
+
+</details>
+
+## Ask your agent
+
+In my setup, Paycycle plugs into my agent so I can sort transactions and ask questions in chat. The skill in this repo is the read-only part. It lets Hermes Agent or OpenClaw read the cycle summary, categories and goals, and it changes nothing.
+
+Here is a real reply from Hermes Agent (GPT-6.3 Astra) on the fictional demo budget, recorded on 14 December 2026. All the figures are demo data.
+
+> **Question:** How much is left before payday?
+>
+> **Reply:** You have €873.73 left in your budget before payday — about €32.36 per day for the remaining 27 days.
+>
+> Current cycle: 10 Dec 2026 – 9 Jan 2027
+>
+> Available budget: €1,506.04<br>
+> Budgeted spending: €632.31<br>
+> Remaining budget: €873.73
+>
+> All upcoming bills fall within budgeted categories.
+>
+> This is your demo budget, not a bank balance. Data is current through 13 December.
+
+The agent got its numbers from the skill, which ran `read.py summary` and returned:
+
+```text
+10 Dec 2026 – 9 Jan 2027 · day 4 of 31 (data up to 2026-12-13)
+Total spent €655.71 · last cycle at this point €525.94 · full last cycle €1,345.20
+€632.31 spent in budgeted categories · €23.40 spent outside budgets (including uncategorised spending)
+€1,506.04 available (€1,438 planned, €68.04 rollover) · €873.73 left in budgets
+€1,110.39 in bills still due, €0 outside budgets · €873.73 left after bills outside budgets (€32.36/day for 27 days). This is not a bank balance.
+Income €1,980 (planned €1,980) · moved to savings €450
+2 payments need a category (budget review)
+```
+
+Setup, and what reaches the model provider, is in [INSTALL.md](INSTALL.md).
 
 ## Screenshots
 
@@ -265,12 +304,15 @@ Money is always an integer number of cents. More in [docs/architecture.md](docs/
 
 See [SECURITY.md](SECURITY.md) to report a problem.
 
-## Roadmap
+## What's next
 
-- More bank formats. Each one is a parser that turns a CSV into the same normalised rows.
-- Multi-currency. Today only EUR rows count toward totals. Other currencies are imported and listed but not added up.
-- Optional built-in authentication, for people who want to reach it from their phone without a VPN.
-- A settings screen for the cycle start day and counted accounts.
+These are plans, not features yet:
+
+- A text chat with my own agent inside Paycycle, over my imported bank records. Kind of like banking apps have put in, but personal and private.
+- Receipt importing.
+- Price comparison tips, such as spotting that something I buy a lot of, like canned goods, is half the price at a shop down the road.
+
+Smaller items on the list: more bank formats, multi-currency (only EUR rows count toward totals today), optional built-in login, and a settings screen for the cycle start day and counted accounts.
 
 ## Contributing
 
